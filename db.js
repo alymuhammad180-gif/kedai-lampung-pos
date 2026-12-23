@@ -1,5 +1,5 @@
 const SUPABASE_CONFIG = {
-  url: 'https://eiqcusmmgcoiszupnfey.supabase.co',
+  url: 'https://eiqcusmmgcoiszupnfey.supabase.co/rest/v1/',
   key: 'sb_publishable_GQ4QYg2UkOtGV2GfK-9psw_6cnE1j7q', // pakai sb_... (bukan sb_secret_...)
 };
 
