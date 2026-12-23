@@ -1,6 +1,6 @@
 const SUPABASE_CONFIG = {
   url: 'https://eiqcusmmgcoiszupnfey.supabase.co',
-  key: 'TEMPEL_PUBLISHABLE_KEY_ANDA_DI_SINI', // pakai sb_... (bukan sb_secret_...)
+  key: 'sb_publishable_GQ4QYg2UkOtGV2GfK-9psw_6cnE1j7q', // pakai sb_... (bukan sb_secret_...)
 };
 
 const DB = {
