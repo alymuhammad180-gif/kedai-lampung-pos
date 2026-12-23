@@ -20,7 +20,7 @@ const DB = {
 
   DEFAULT_USERS: [
     { id: 'OWNER01', name: 'OWNER KEDAI', username: 'owner', role: 'owner', pin: '1234' },
-    { id: 'COS01', name: 'CHIEF OF STORE', username: 'cos', role: 'admin', pin: '2222' },
+    { id: '18115263', name: 'CHIEF OF STORE', username: 'cos', role: 'admin', pin: '2222' },
     { id: 'KASIR01', name: 'CREW KASIR', username: 'kasir', role: 'kasir', pin: '4444' },
   ],
 
