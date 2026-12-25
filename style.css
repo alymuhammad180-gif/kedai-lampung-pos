@@ -1130,7 +1130,6 @@ html, body {
   cursor: pointer;
 }
 
-/* TABEL POLOS TANPA GARIS KOSONG; BARIS MUNCUL SAAT ADA PLU/PRODUK */
 .pos-items-table-wrap {
   background-color: #ffffff;
   border: 1px solid #94a3b8;
@@ -1359,7 +1358,6 @@ html, body {
     overflow: hidden;
   }
 
-  /* Kembalikan proporsi kolom kanan agar RINGKASAN PROMO & ITEM SPONSOR tidak berubah */
   #view-pos .pos-main-split {
     flex: 1 1 auto;
     min-height: 0;
@@ -1369,7 +1367,6 @@ html, body {
     align-items: stretch;
   }
 
-  /* Dorong 3 kotak status (kuning, detail, putih promo/hadiah) menempel ke tombol fungsi */
   #view-pos .pos-left-column {
     height: 100% !important;
     min-height: 0;
@@ -1762,6 +1759,27 @@ html, body {
   font-weight: 700;
 }
 
+.master-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-edit {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: none;
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-edit:active {
+  background: #bae6fd;
+}
+
 /* --- STRUK THERMAL 58MM (CETAK STOK & CLEREK) --- */
 .thermal-58mm-wrap {
   display: flex;
@@ -2017,7 +2035,6 @@ body.printing-clerek-58mm #laporan-sub-clerek .thermal-58mm-slip {
     display: none !important;
   }
 
-  /* 1. STRUK PEMBAYARAN THERMAL 58MM */
   #view-payment.active {
     display: block !important;
     background: #ffffff !important;
@@ -2125,7 +2142,6 @@ body.printing-clerek-58mm #laporan-sub-clerek .thermal-58mm-slip {
     line-height: 1.25 !important;
   }
 
-  /* 2. CETAK STOK BAHAN BAKU & CLEREK 58MM */
   .content-area {
     padding: 0 !important;
   }
@@ -2153,7 +2169,6 @@ body.printing-clerek-58mm #laporan-sub-clerek .thermal-58mm-slip {
     color: #0f172a !important;
   }
 
-  /* 3. FAKTUR 3 RANGKAP */
   .faktur-3-rangkap {
     grid-template-columns: repeat(3, 1fr) !important;
     gap: 6px !important;
