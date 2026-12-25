@@ -1227,6 +1227,99 @@ function renderFormRecipeChips() {
     .join('');
 }
 
+function cancelProductEdit() {
+  editingProductId = null;
+  formRecipeItems = [];
+
+  const pluInput = document.getElementById('prod-plu');
+  const nameInput = document.getElementById('prod-name');
+  const catInput = document.getElementById('prod-category');
+  const promoInput = document.getElementById('prod-promo');
+  const priceInput = document.getElementById('prod-price');
+  const stockInput = document.getElementById('prod-stock');
+  const unitInput = document.getElementById('prod-unit');
+  const minStockInput = document.getElementById('prod-min-stock');
+  const statusEl = document.getElementById('prod-edit-status');
+  const submitBtn = document.getElementById('btn-submit-product');
+
+  if (pluInput) pluInput.value = '';
+  if (nameInput) nameInput.value = '';
+  if (catInput) catInput.value = '';
+  if (promoInput) promoInput.value = '';
+  if (priceInput) priceInput.value = '0';
+  if (stockInput) stockInput.value = '0';
+  if (unitInput) unitInput.value = 'Pcs';
+  if (minStockInput) minStockInput.value = '0';
+
+  selectMasterProductType('produk');
+  clearRacikanSelection();
+  renderFormRecipeChips();
+  syncPluPlaceholder();
+
+  if (statusEl) statusEl.classList.add('hidden');
+  if (submitBtn) submitBtn.textContent = 'Simpan ke Data Master';
+}
+
+function populateProductFormForEdit(matched) {
+  if (!matched) return;
+
+  editingProductId = matched.id;
+  selectMasterProductType(matched.type || 'produk');
+
+  const pluEl = document.getElementById('prod-plu');
+  const nameEl = document.getElementById('prod-name');
+  const catEl = document.getElementById('prod-category');
+  const promoEl = document.getElementById('prod-promo');
+  const priceEl = document.getElementById('prod-price');
+  const stockEl = document.getElementById('prod-stock');
+  const unitEl = document.getElementById('prod-unit');
+  const minStockEl = document.getElementById('prod-min-stock');
+
+  if (pluEl) pluEl.value = matched.plu || '';
+  if (nameEl) nameEl.value = matched.name || '';
+  if (catEl) catEl.value = matched.category || '';
+  if (promoEl) promoEl.value = matched.promo || '';
+  if (priceEl) priceEl.value = Number(matched.price) || 0;
+  if (stockEl) stockEl.value = Number(matched.stock) || 0;
+  if (unitEl) unitEl.value = matched.unit || 'Pcs';
+  if (minStockEl) minStockEl.value = Number(matched.minStock) || 0;
+
+  formRecipeItems = Array.isArray(matched.recipes)
+    ? matched.recipes
+        .map(r => ({ racikanId: r.racikanId, qty: Number(r.qty) || 0 }))
+        .filter(r => r.racikanId && r.qty > 0)
+    : [];
+  renderFormRecipeChips();
+
+  const statusEl = document.getElementById('prod-edit-status');
+  const submitBtn = document.getElementById('btn-submit-product');
+  if (statusEl) {
+    statusEl.classList.remove('hidden');
+    statusEl.innerHTML = `
+      Mode Edit Aktif (ID: <strong>${matched.id}</strong>) — PLU bisa diubah: <strong>${matched.plu}</strong>
+      <button type="button" class="btn-secondary" style="margin-left:6px;padding:2px 6px;font-size:0.62rem;" onclick="cancelProductEdit()">Batal Edit</button>
+    `;
+  }
+  if (submitBtn) submitBtn.textContent = 'Perbarui Item di Data Master';
+}
+
+function editMasterItem(id) {
+  const matched = DB.getProducts().find(p => p.id === id);
+  if (!matched) return;
+
+  isMasterMenuOpen = true;
+  if (['racikan', 'paket', 'toping'].includes(String(matched.type || '').toLowerCase())) {
+    isRacikanSubOpen = true;
+  }
+
+  applyMasterView('tambah');
+  populateProductFormForEdit(matched);
+
+  const masterBtn = document.querySelector('.tab-btn[data-tab="tab-master"]');
+  switchTab('tab-master', masterBtn || null);
+  document.getElementById('prod-name')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 /* --- AUTO-EDIT (BISA PLU DASAR MAUPUN BARCODE), KETERANGAN PLU TERAKHIR HANYA PLU DASAR --- */
 function handleProdPluInput() {
   const rawPlu = (document.getElementById('prod-plu')?.value || '').trim();
@@ -1234,9 +1327,10 @@ function handleProdPluInput() {
   const submitBtn = document.getElementById('btn-submit-product');
 
   if (!rawPlu) {
-    editingProductId = null;
-    if (statusEl) statusEl.classList.add('hidden');
-    if (submitBtn) submitBtn.textContent = 'Simpan ke Data Master';
+    if (!editingProductId) {
+      if (statusEl) statusEl.classList.add('hidden');
+      if (submitBtn) submitBtn.textContent = 'Simpan ke Data Master';
+    }
     syncPluPlaceholder();
     return;
   }
@@ -1246,33 +1340,26 @@ function handleProdPluInput() {
     syncPluPlaceholder();
   }
 
+  if (editingProductId) {
+    const pluVal = rawPlu.toLowerCase();
+    const conflict = DB.getProducts().find(
+      p => p.id !== editingProductId && String(p.plu || '').trim().toLowerCase() === pluVal
+    );
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.innerHTML = conflict
+        ? `Peringatan: PLU <strong>${rawPlu}</strong> sudah dipakai item <strong>${conflict.name}</strong>. <button type="button" class="btn-secondary" style="margin-left:6px;padding:2px 6px;font-size:0.62rem;" onclick="cancelProductEdit()">Batal Edit</button>`
+        : `Mode Edit Aktif — PLU baru: <strong>${rawPlu}</strong>. <button type="button" class="btn-secondary" style="margin-left:6px;padding:2px 6px;font-size:0.62rem;" onclick="cancelProductEdit()">Batal Edit</button>`;
+    }
+    if (submitBtn) submitBtn.textContent = 'Perbarui Item di Data Master';
+    return;
+  }
+
   const pluVal = rawPlu.toLowerCase();
   const matched = DB.getProducts().find(p => String(p.plu || '').trim().toLowerCase() === pluVal);
   if (matched) {
-    editingProductId = matched.id;
-    selectMasterProductType(matched.type || 'produk');
-    document.getElementById('prod-name').value = matched.name || '';
-    document.getElementById('prod-category').value = matched.category || '';
-    const promoEl = document.getElementById('prod-promo');
-    if (promoEl) promoEl.value = matched.promo || '';
-    document.getElementById('prod-price').value = Number(matched.price) || 0;
-    document.getElementById('prod-stock').value = Number(matched.stock) || 0;
-    document.getElementById('prod-unit').value = matched.unit || 'Pcs';
-    const minStockEl = document.getElementById('prod-min-stock');
-    if (minStockEl) minStockEl.value = Number(matched.minStock) || 0;
-
-    formRecipeItems = Array.isArray(matched.recipes)
-      ? matched.recipes.map(r => ({ racikanId: r.racikanId, qty: Number(r.qty) || 0 })).filter(r => r.racikanId && r.qty > 0)
-      : [];
-    renderFormRecipeChips();
-
-    if (statusEl) {
-      statusEl.classList.remove('hidden');
-      statusEl.innerHTML = `Mode Edit Aktif: PLU <strong>${matched.plu}</strong> — <strong>${matched.name}</strong>`;
-    }
-    if (submitBtn) submitBtn.textContent = 'Perbarui Item di Data Master';
+    populateProductFormForEdit(matched);
   } else {
-    editingProductId = null;
     if (statusEl) statusEl.classList.add('hidden');
     if (submitBtn) submitBtn.textContent = 'Simpan ke Data Master';
   }
@@ -1642,7 +1729,6 @@ function printReceiptAndReturnToPos() {
   };
   lastReceiptSnapshot = snapshotObj;
 
-  // Pemotongan stok produk & racikan dilakukan sekali di DB.addTransaction
   DB.addTransaction({
     shift,
     petugas,
@@ -1889,7 +1975,6 @@ function submitPaymentScreen() {
     dateStr: new Date().toLocaleString('id-ID')
   };
 
-  // Pemotongan stok produk & racikan dilakukan sekali di DB.addTransaction
   const savedTx = DB.addTransaction({
     shift,
     petugas,
@@ -3540,7 +3625,12 @@ function renderMasterTables() {
             <td>${p.category}</td>
             <td>${formatRupiah(p.price)}</td>
             <td>${p.stock} ${p.unit}</td>
-            <td><button type="button" class="btn-del" onclick="removeMasterItem('${p.id}')">Hapus</button></td>
+            <td>
+              <div class="master-action-group">
+                <button type="button" class="btn-edit" onclick="editMasterItem('${p.id}')">Edit</button>
+                <button type="button" class="btn-del" onclick="removeMasterItem('${p.id}')">Hapus</button>
+              </div>
+            </td>
           </tr>
         `).join('')
       : `<tr><td colspan="6" class="muted">Belum ada data produk.</td></tr>`;
@@ -3564,7 +3654,12 @@ function renderMasterTables() {
               <td>${p.category}</td>
               <td>${formatRupiah(p.price)}</td>
               <td>${p.stock} ${p.unit}</td>
-              <td><button type="button" class="btn-del" onclick="removeMasterItem('${p.id}')">Hapus</button></td>
+              <td>
+                <div class="master-action-group">
+                  <button type="button" class="btn-edit" onclick="editMasterItem('${p.id}')">Edit</button>
+                  <button type="button" class="btn-del" onclick="removeMasterItem('${p.id}')">Hapus</button>
+                </div>
+              </td>
             </tr>
           `;
         }).join('')
@@ -3583,7 +3678,12 @@ function renderMasterTables() {
             <td><strong>${p.name}</strong></td>
             <td>${p.category}</td>
             <td>${p.stock} ${p.unit}</td>
-            <td><button type="button" class="btn-del" onclick="removeMasterItem('${p.id}')">Hapus</button></td>
+            <td>
+              <div class="master-action-group">
+                <button type="button" class="btn-edit" onclick="editMasterItem('${p.id}')">Edit</button>
+                <button type="button" class="btn-del" onclick="removeMasterItem('${p.id}')">Hapus</button>
+              </div>
+            </td>
           </tr>
         `).join('')
       : `<tr><td colspan="5" class="muted">Belum ada data hadiah.</td></tr>`;
@@ -3683,69 +3783,87 @@ function handleCreateProduct(event) {
   }
 
   const allProducts = DB.getProducts();
-  const existingIndex = allProducts.findIndex(
-    p =>
-      (editingProductId && p.id === editingProductId) ||
-      String(p.plu || '').trim().toLowerCase() === plu.toLowerCase()
-  );
-
+  const pluLower = plu.toLowerCase();
   let savedMessage = 'Item berhasil ditambahkan ke Data Master!';
 
-  if (existingIndex !== -1) {
-    allProducts[existingIndex] = {
-      ...allProducts[existingIndex],
-      plu,
-      type,
-      name,
-      category,
-      promo,
-      price,
-      stock,
-      unit,
-      minStock,
-      recipes: finalRecipes
-    };
-    DB.saveProducts(allProducts);
-    savedMessage = `Data PLU "${plu}" (${name}) berhasil diperbarui!`;
-  } else {
-    DB.addProduct({
-      plu,
-      type,
-      name,
-      category,
-      promo,
-      price,
-      stock,
-      unit,
-      minStock,
-      recipes: finalRecipes
-    });
+  if (editingProductId) {
+    const editIndex = allProducts.findIndex(p => p.id === editingProductId);
+    if (editIndex !== -1) {
+      const conflictItem = allProducts.find(
+        p => p.id !== editingProductId && String(p.plu || '').trim().toLowerCase() === pluLower
+      );
+      if (conflictItem) {
+        openMasterSavedModal(
+          `PLU "${plu}" sudah digunakan oleh "${conflictItem.name}". Gunakan PLU lain atau edit item tersebut terlebih dahulu.`,
+          'PLU BENTROK'
+        );
+        return;
+      }
+
+      const oldPlu = allProducts[editIndex].plu;
+      allProducts[editIndex] = {
+        ...allProducts[editIndex],
+        plu,
+        type,
+        name,
+        category,
+        promo,
+        price,
+        stock,
+        unit,
+        minStock,
+        recipes: finalRecipes
+      };
+      DB.saveProducts(allProducts);
+      savedMessage = oldPlu !== plu
+        ? `PLU diubah dari "${oldPlu}" menjadi "${plu}" (${name})!`
+        : `Data PLU "${plu}" (${name}) berhasil diperbarui!`;
+    } else {
+      editingProductId = null;
+    }
+  }
+
+  if (!editingProductId) {
+    const existingPluIndex = allProducts.findIndex(
+      p => String(p.plu || '').trim().toLowerCase() === pluLower
+    );
+    if (existingPluIndex !== -1) {
+      allProducts[existingPluIndex] = {
+        ...allProducts[existingPluIndex],
+        plu,
+        type,
+        name,
+        category,
+        promo,
+        price,
+        stock,
+        unit,
+        minStock,
+        recipes: finalRecipes
+      };
+      DB.saveProducts(allProducts);
+      savedMessage = `Data PLU "${plu}" (${name}) berhasil diperbarui!`;
+    } else {
+      DB.addProduct({
+        plu,
+        type,
+        name,
+        category,
+        promo,
+        price,
+        stock,
+        unit,
+        minStock,
+        recipes: finalRecipes
+      });
+    }
   }
 
   if (!isBarcodePlu(plu)) {
     lastBasePlu = plu;
   }
 
-  editingProductId = null;
-  formRecipeItems = [];
-
-  if (pluInput) pluInput.value = '';
-  if (nameInput) nameInput.value = '';
-  if (catInput) catInput.value = '';
-  if (promoInput) promoInput.value = '';
-  if (priceInput) priceInput.value = '0';
-  if (stockInput) stockInput.value = '0';
-  if (unitInput) unitInput.value = 'Pcs';
-  if (minStockInput) minStockInput.value = '0';
-
-  selectMasterProductType('produk');
-  clearRacikanSelection();
-  renderFormRecipeChips();
-  syncPluPlaceholder();
-
-  document.getElementById('prod-edit-status')?.classList.add('hidden');
-  const submitBtn = document.getElementById('btn-submit-product');
-  if (submitBtn) submitBtn.textContent = 'Simpan ke Data Master';
+  cancelProductEdit();
 
   renderMasterTables();
   renderPosCart();
@@ -3755,6 +3873,9 @@ function handleCreateProduct(event) {
 function removeMasterItem(id) {
   openGreenConfirmModal('Hapus item ini dari Data Master?', () => {
     DB.deleteProduct(id);
+    if (editingProductId === id) {
+      editingProductId = null;
+    }
     renderMasterTables();
   });
 }
