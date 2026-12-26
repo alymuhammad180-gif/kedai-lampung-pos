@@ -15,8 +15,9 @@ const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbxzofqHDcT_z6L6t_
 const DB = {
   _syncTimer: null,
   _initialSyncPromise: null,
+  _pushQueue: Promise.resolve(),
 
-  _fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+  _fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     const finalOptions = controller ? { ...options, signal: controller.signal } : options;
@@ -64,6 +65,17 @@ const DB = {
     ]);
   },
 
+  _mergeById(serverList, localList) {
+    const map = new Map();
+    (Array.isArray(serverList) ? serverList : []).forEach(item => {
+      if (item && item.id) map.set(item.id, item);
+    });
+    (Array.isArray(localList) ? localList : []).forEach(item => {
+      if (item && item.id && !map.has(item.id)) map.set(item.id, item);
+    });
+    return Array.from(map.values());
+  },
+
   _applyServerData(serverData) {
     if (!serverData || typeof serverData !== 'object') return;
 
@@ -73,44 +85,38 @@ const DB = {
 
     if (Array.isArray(serverData.products)) {
       const localProducts = this.getProducts();
-      if (!(localProducts.length > 0 && serverData.products.length < localProducts.length)) {
-        localStorage.setItem(DB_KEYS.PRODUCTS, JSON.stringify(serverData.products));
-      }
+      const merged = serverData.products.length === 0 && localProducts.length > 0
+        ? localProducts
+        : this._mergeById(serverData.products, localProducts);
+      localStorage.setItem(DB_KEYS.PRODUCTS, JSON.stringify(merged));
     }
 
     if (Array.isArray(serverData.transactions)) {
       const localTx = this.getTransactions();
-      if (!(localTx.length > 0 && serverData.transactions.length < localTx.length)) {
-        localStorage.setItem(DB_KEYS.TRANSACTIONS, JSON.stringify(serverData.transactions));
-      }
+      const merged = serverData.transactions.length === 0 && localTx.length > 0
+        ? localTx
+        : this._mergeById(serverData.transactions, localTx);
+      localStorage.setItem(DB_KEYS.TRANSACTIONS, JSON.stringify(merged));
     }
 
     if (Array.isArray(serverData.opname_logs)) {
-      const localOpname = this.getOpnameLogs();
-      if (!(localOpname.length > 0 && serverData.opname_logs.length < localOpname.length)) {
-        localStorage.setItem(DB_KEYS.OPNAME, JSON.stringify(serverData.opname_logs));
-      }
+      const merged = this._mergeById(serverData.opname_logs, this.getOpnameLogs());
+      localStorage.setItem(DB_KEYS.OPNAME, JSON.stringify(merged));
     }
 
     if (Array.isArray(serverData.attendance_logs)) {
-      const localAbsen = this.getAttendanceLogs();
-      if (!(localAbsen.length > 0 && serverData.attendance_logs.length < localAbsen.length)) {
-        localStorage.setItem(DB_KEYS.ATTENDANCE, JSON.stringify(serverData.attendance_logs));
-      }
+      const merged = this._mergeById(serverData.attendance_logs, this.getAttendanceLogs());
+      localStorage.setItem(DB_KEYS.ATTENDANCE, JSON.stringify(merged));
     }
 
     if (Array.isArray(serverData.closings)) {
-      const localClosings = this.getClosings();
-      if (!(localClosings.length > 0 && serverData.closings.length < localClosings.length)) {
-        localStorage.setItem(DB_KEYS.CLOSINGS, JSON.stringify(serverData.closings));
-      }
+      const merged = this._mergeById(serverData.closings, this.getClosings());
+      localStorage.setItem(DB_KEYS.CLOSINGS, JSON.stringify(merged));
     }
 
     if (Array.isArray(serverData.voids)) {
-      const localVoids = this.getVoids();
-      if (!(localVoids.length > 0 && serverData.voids.length < localVoids.length)) {
-        localStorage.setItem(DB_KEYS.VOIDS, JSON.stringify(serverData.voids));
-      }
+      const merged = this._mergeById(serverData.voids, this.getVoids());
+      localStorage.setItem(DB_KEYS.VOIDS, JSON.stringify(merged));
     }
 
     if (serverData.settings && typeof serverData.settings === 'object' && Object.keys(serverData.settings).length) {
@@ -132,42 +138,61 @@ const DB = {
   },
 
   async syncFromServer() {
-  try {
-    const res = await this._fetchWithTimeout(
-      `${SHEET_API_URL}?t=${Date.now()}`,
-      { cache: 'no-store', redirect: 'follow' }
-    );
-    if (!res.ok) return false;
-    const json = await res.json();
-    if (json && json.ok && json.data) {
-      this._applyServerData(json.data);
-      return true;
-    }
-  } catch (err) {
-    console.warn('Gagal sinkron dari server:', err);
-  }
-  return false;
-},
-
-  async pushToServer(partialOrFull = null) {
     try {
-      const payload = partialOrFull || this._collectPayload();
-      const res = await this._fetchWithTimeout(SHEET_API_URL, {
-  method: 'POST',
-  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-  body: JSON.stringify({ data: payload }),
-  redirect: 'follow'
-});
+      const res = await this._fetchWithTimeout(
+        `${SHEET_API_URL}?t=${Date.now()}`,
+        { cache: 'no-store', redirect: 'follow' }
+      );
       if (!res.ok) return false;
       const json = await res.json();
-      if (json && json.ok && json.data && !partialOrFull) {
+      if (json && json.ok && json.data) {
         this._applyServerData(json.data);
+        return true;
       }
-      return Boolean(json && json.ok);
     } catch (err) {
-      console.warn('Gagal kirim data ke server:', err);
+      console.warn('Gagal sinkron dari server:', err);
     }
     return false;
+  },
+
+  async pushToServer(partialOrFull = null) {
+    const run = async () => {
+      try {
+        const full = this._collectPayload();
+        const source = partialOrFull && typeof partialOrFull === 'object' ? partialOrFull : full;
+        const payload = {};
+
+        Object.keys(source).forEach(key => {
+          const val = source[key];
+          if (val === undefined) return;
+          if (Array.isArray(val) && val.length === 0 && Array.isArray(full[key]) && full[key].length > 0) {
+            payload[key] = full[key];
+          } else {
+            payload[key] = val;
+          }
+        });
+
+        const res = await this._fetchWithTimeout(SHEET_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ data: payload }),
+          redirect: 'follow'
+        }, 12000);
+
+        if (!res.ok) return false;
+        const json = await res.json();
+        if (json && json.ok && json.data && !partialOrFull) {
+          this._applyServerData(json.data);
+        }
+        return Boolean(json && json.ok);
+      } catch (err) {
+        console.warn('Gagal kirim data ke server:', err);
+        return false;
+      }
+    };
+
+    this._pushQueue = this._pushQueue.then(run, run);
+    return this._pushQueue;
   },
 
   schedulePush(partialData = null) {
